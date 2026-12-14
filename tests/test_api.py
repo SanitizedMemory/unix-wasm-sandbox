@@ -1152,3 +1152,46 @@ def test_config_rejects_relative_cwd() -> None:
     """Verify that sandbox construction validates the default working directory."""
     with pytest.raises(SandboxError, match="absolute"):
         Sandbox(SandboxConfig(cwd="relative"))
+
+
+@pytest.mark.asyncio
+async def test_aclose_is_idempotent_and_rejects_post_close_calls() -> None:
+    """Verify that aclose drops the native runtime and subsequent operations fail cleanly."""
+    sandbox = Sandbox()
+    result = await sandbox.run(["echo", "ok"])
+    assert result.stdout_text.strip() == "ok"
+
+    await sandbox.aclose()
+    await sandbox.aclose()
+
+    with pytest.raises(SandboxError, match="closed"):
+        await sandbox.run(["echo", "after-close"])
+    with pytest.raises(SandboxError, match="closed"):
+        await sandbox.exists("/tmp")
+
+
+@pytest.mark.asyncio
+async def test_repeated_pipelines_keep_thread_count_bounded() -> None:
+    """Verify that repeated bash pipelines reuse pooled workers instead of leaking OS threads."""
+
+    def _linux_thread_count() -> int | None:
+        status = Path("/proc/self/status")
+        if not status.is_file():
+            return None
+        for line in status.read_text(encoding="utf-8").splitlines():
+            if line.startswith("Threads:"):
+                return int(line.split()[1])
+        return None
+
+    async with Sandbox() as sandbox:
+        warm = await sandbox.run(["bash", "-c", "echo warm | wc -c"])
+        assert warm.returncode == 0
+        before = _linux_thread_count()
+
+        for index in range(25):
+            res = await sandbox.run(["bash", "-c", f"echo run-{index} | grep run | wc -c"])
+            assert res.returncode == 0
+
+        after = _linux_thread_count()
+        if before is not None and after is not None:
+            assert after - before <= 24, f"thread leak detected: before={before}, after={after}"
