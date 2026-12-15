@@ -870,7 +870,7 @@ class Limits:
 def _resolve_process_limits(
     default_limits: Limits,
     limits: Limits | None,
-    wall_time_seconds: float | None | _WallTimeSecondsUnset,
+    wall_time_seconds: float | _WallTimeSecondsUnset | None,
 ) -> Limits:
     """:param default_limits: Sandbox-level process limits.
     :param limits: Complete per-process limit override.
@@ -939,6 +939,7 @@ class Sandbox:
     def __init__(self, config: SandboxConfig | None = None) -> None:
         """:param config: Sandbox configuration."""
         self._config = config if config is not None else SandboxConfig()
+        self._native_sandbox = None
         self._closed = False
         self._event_handlers = {}
         self._event_dispatch_task = None
@@ -1011,14 +1012,16 @@ class Sandbox:
             self._shutdown_event_handlers()
             self.close_virtual_executables()
         finally:
-            await _drain_cancelled_tasks(tasks)
-            # Drop the native Rust runtime immediately instead of waiting on Python GC.
-            self._native_sandbox = None
+            try:
+                await _drain_cancelled_tasks(tasks)
+            finally:
+                # Drop the native Rust runtime immediately instead of waiting on Python GC.
+                self._native_sandbox = None
 
     def _require_native_sandbox(self) -> _native.Sandbox:
         """Return the active native sandbox handle or raise if closed."""
         native_sandbox = self._native_sandbox
-        if native_sandbox is None:
+        if self._closed or native_sandbox is None:
             raise SandboxError("Sandbox is closed.")
         return native_sandbox
 
@@ -1228,8 +1231,10 @@ class Sandbox:
         :param path_prefix: Absolute sandbox path prefix to deliver.
         :returns: Subscription that removes the handler when closed.
         :raises RuntimeError: Raised when called outside a running asyncio loop.
+        :raises SandboxError: Raised when the sandbox is closed.
         :raises ValueError: Raised when a filter value is invalid.
         """
+        self._require_native_sandbox()
         loop = asyncio.get_running_loop()
         normalized_event_types = _normalize_event_types(event_types)
         normalized_path_prefix = _normalize_event_path_prefix(path_prefix)
