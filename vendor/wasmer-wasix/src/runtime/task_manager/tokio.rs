@@ -51,13 +51,6 @@ pub struct ThreadPool {
     inner: rusty_pool::ThreadPool,
 }
 
-impl Drop for ThreadPool {
-    fn drop(&mut self) {
-        // Reclaim worker OS threads deterministically when the sandbox/runtime drops.
-        self.inner.clone().shutdown();
-    }
-}
-
 impl std::ops::Deref for ThreadPool {
     type Target = rusty_pool::ThreadPool;
 
