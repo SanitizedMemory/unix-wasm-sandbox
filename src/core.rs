@@ -20,7 +20,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncWrite, AsyncWriteExt, R
 use virtual_fs::{
     create_dir_all, host_fs, DirEntry, FileOpener, FileSystem, FileType, FsError, Metadata,
     NullFile, OpenOptionsConfig, OverlayFileSystem, ReadDir, StaticFile, TmpFileSystem,
-    UnionFileSystem, UnionMergeMode, VirtualFile,
+    UnionFileSystem, VirtualFile,
 };
 use wasmer::sys::{BaseTunables, EngineBuilder, Features, NativeEngineExt, LLVM};
 use wasmer_package::utils::from_bytes;
@@ -1987,7 +1987,6 @@ impl PackageCatalog {
         let stdout = stdout.capture("stdout")?;
         let stderr = stderr.capture("stderr")?;
         let returncode = run_result?;
-        let (returncode, stderr) = normalize_process_outcome(&target.command, returncode, stderr);
 
         Ok(CompletedProcess {
             args,
@@ -2102,14 +2101,16 @@ impl PackageCatalog {
     }
 
     fn injected_packages(&self, target_package: &str) -> Vec<BinaryPackage> {
-        self.packages
-            .iter()
-            .filter_map(|(name, package)| {
-                if name == target_package {
-                    return None;
-                }
-                Some((**package).clone())
-            })
+        let mut names: Vec<&str> = self
+            .packages
+            .keys()
+            .map(String::as_str)
+            .filter(|name| *name != target_package)
+            .collect();
+        names.sort_unstable();
+        names
+            .into_iter()
+            .map(|name| (*self.packages[name]).clone())
             .collect()
     }
 
@@ -2139,7 +2140,7 @@ impl PackageCatalog {
         builder.add_webc(package.clone());
         builder.include_packages(package.package_ids.clone());
 
-        let package_files = process_package_files(package, &injected_packages)?;
+        let package_files = process_package_files(package, &injected_packages);
         for injected_package in injected_packages {
             builder.add_webc(injected_package.clone());
             builder.include_packages(injected_package.package_ids.clone());
@@ -2238,34 +2239,35 @@ impl PackageCatalog {
 fn process_package_files(
     package: &BinaryPackage,
     injected_packages: &[BinaryPackage],
-) -> Result<Option<UnionFileSystem>> {
-    let mut package_files = package.webc_fs.as_deref().map(UnionFileSystem::duplicate);
+) -> Vec<UnionFileSystem> {
+    let mut layers = Vec::new();
+    if let Some(files) = package.webc_fs.as_deref() {
+        layers.push(files.duplicate());
+    }
     for injected_package in injected_packages {
-        let Some(injected_files) = injected_package.webc_fs.as_deref() else {
-            continue;
-        };
-        match &mut package_files {
-            Some(files) => files.merge(injected_files, UnionMergeMode::Skip)?,
-            None => package_files = Some(injected_files.duplicate()),
+        if let Some(injected_files) = injected_package.webc_fs.as_deref() {
+            layers.push(injected_files.duplicate());
         }
     }
-    Ok(package_files)
+    layers
 }
 
 fn process_filesystem(
     root_fs: TmpFileSystem,
-    package_files: Option<UnionFileSystem>,
+    package_files: Vec<UnionFileSystem>,
     events: EventBus,
     virtual_executables: VirtualExecutableRegistry,
     wall_time: Option<Duration>,
     cancellation: CancellationToken,
 ) -> Arc<dyn FileSystem + Send + Sync> {
-    let filesystem: Arc<dyn FileSystem + Send + Sync> = match package_files {
-        Some(files) => {
-            let overlay = OverlayFileSystem::new(root_fs, [RelativeOrAbsolutePathHack(files)]);
-            Arc::new(overlay)
-        }
-        None => Arc::new(root_fs),
+    let filesystem: Arc<dyn FileSystem + Send + Sync> = if package_files.is_empty() {
+        Arc::new(root_fs)
+    } else {
+        let layers: Vec<_> = package_files
+            .into_iter()
+            .map(RelativeOrAbsolutePathHack)
+            .collect();
+        Arc::new(OverlayFileSystem::new(root_fs, layers))
     };
     let filesystem = Arc::new(VirtualExecutableFileSystem::new(
         filesystem,
@@ -2690,17 +2692,6 @@ fn output_limit_error(limit: usize) -> io::Error {
 
 fn read_only_mount_error() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "read-only host mount")
-}
-
-fn normalize_process_outcome(command: &str, returncode: i32, stderr: Vec<u8>) -> (i32, Vec<u8>) {
-    const FIND_CWD_RESTORE_ERROR: &[u8] =
-        b"(null): Failed to restore initial working directory: Not a directory\n";
-
-    if command == "find" && returncode == 1 && stderr == FIND_CWD_RESTORE_ERROR {
-        return (0, Vec::new());
-    }
-
-    (returncode, stderr)
 }
 
 fn catalog_for(packages: Vec<PackageSpec>) -> Result<Arc<PackageCatalog>> {
@@ -3264,20 +3255,5 @@ mod tests {
 
         let relative = command_path_from_path_entry("usr/bin", "cat", Path::new("/")).unwrap();
         assert_eq!(relative, PathBuf::from("/usr/bin/cat"));
-    }
-
-    #[test]
-    fn find_cleanup_error_is_normalized_only_when_exact() {
-        let cleanup_error =
-            b"(null): Failed to restore initial working directory: Not a directory\n".to_vec();
-        let (returncode, stderr) = normalize_process_outcome("find", 1, cleanup_error);
-        assert_eq!(returncode, 0);
-        assert_eq!(stderr, b"");
-
-        let real_error = b"find: missing argument\n(null): Failed to restore initial working directory: Not a directory\n"
-            .to_vec();
-        let (returncode, stderr) = normalize_process_outcome("find", 1, real_error);
-        assert_eq!(returncode, 1);
-        assert!(stderr.starts_with(b"find: missing argument"));
     }
 }

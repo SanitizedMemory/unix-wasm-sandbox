@@ -46,7 +46,7 @@ pub fn proc_spawn2<M: MemorySize>(
 
     let env = ctx.data();
     let memory = unsafe { ctx.data().memory_view(&ctx) };
-    let mut name = unsafe { get_input_str_ok!(&memory, name, name_len) };
+    let name = unsafe { get_input_str_ok!(&memory, name, name_len) };
     Span::current().record("name", name.as_str());
     let args = unsafe { get_input_str_ok!(&memory, args, args_len) };
     let args: Vec<_> = args
@@ -73,6 +73,39 @@ pub fn proc_spawn2<M: MemorySize>(
     } else {
         None
     };
+
+    proc_spawn2_internal(
+        ctx,
+        name,
+        args,
+        envs,
+        fd_ops,
+        fd_ops_len,
+        signal_actions,
+        signal_actions_len,
+        search_path,
+        path,
+        path_len,
+        ret,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn proc_spawn2_internal<M: MemorySize>(
+    mut ctx: FunctionEnvMut<'_, WasiEnv>,
+    mut name: String,
+    args: Vec<String>,
+    envs: Option<Vec<(String, String)>>,
+    fd_ops: WasmPtr<ProcSpawnFdOp<M>, M>,
+    fd_ops_len: M::Offset,
+    signal_actions: WasmPtr<SignalDisposition, M>,
+    signal_actions_len: M::Offset,
+    search_path: Bool,
+    path: WasmPtr<u8, M>,
+    path_len: M::Offset,
+    ret: WasmPtr<Pid, M>,
+) -> Result<Errno, WasiError> {
+    let memory = unsafe { ctx.data().memory_view(&ctx) };
 
     let signals = if !signal_actions.is_null() {
         let signal_actions = wasi_try_mem_ok!(signal_actions.slice(&memory, signal_actions_len));
@@ -111,9 +144,9 @@ pub fn proc_spawn2<M: MemorySize>(
         match find_executable_in_path(&state.fs, inodes, path.iter().map(AsRef::as_ref), &name) {
             FindExecutableResult::Found(p) => name = p,
             FindExecutableResult::AccessError => return Ok(Errno::Access),
-            FindExecutableResult::NotFound => return Ok(Errno::Noexec),
+            FindExecutableResult::NotFound => return Ok(Errno::Noent),
         }
-    } else if name.starts_with("./") {
+    } else if !name.starts_with('/') {
         name = ctx.data().state.fs.relative_path_to_absolute(name);
     }
 
@@ -231,6 +264,7 @@ fn apply_fd_op<M: MemorySize>(
                         f.set(Fdflagsext::CLOEXEC, false);
                         f
                     },
+                    readdir_snapshot: fd_entry.inner.readdir_snapshot.clone(),
                     ..fd_entry.inner
                 },
                 inode: fd_entry.inode.clone(),

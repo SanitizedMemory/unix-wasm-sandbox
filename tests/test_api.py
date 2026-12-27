@@ -154,6 +154,68 @@ async def test_standard_utility_processes_run() -> None:
 
 
 @pytest.mark.asyncio
+async def test_find_and_xargs_work_in_bash_subshells_and_exec() -> None:
+    """Verify find, xargs, -delete, and -exec work cleanly under bash and relative cwd."""
+    files = {
+        "/work/sub/a.txt": File.text("alpha\n"),
+        "/work/sub/b.txt": File.text("beta\n"),
+    }
+    for index in range(16):
+        files[f"/work/del_flag/file_{index:02d}.txt"] = File.text(f"{index}\n")
+        files[f"/work/del_exec/file_{index:02d}.txt"] = File.text(f"{index}\n")
+        files[f"/work/del_rm/file_{index:02d}.txt"] = File.text(f"{index}\n")
+
+    async with Sandbox(SandboxConfig(files=files)) as sandbox:
+        direct = await sandbox.run(["bash", "-c", "find /work/sub -type f"], check=True)
+        assert sorted(direct.stdout_text.splitlines()) == [
+            "/work/sub/a.txt",
+            "/work/sub/b.txt",
+        ]
+        assert direct.stderr == b""
+
+        rel = await sandbox.run(["bash", "-c", "cd /work/sub && find . -type f"], check=True)
+        assert sorted(rel.stdout_text.splitlines()) == ["./a.txt", "./b.txt"]
+        assert rel.stderr == b""
+
+        exec_res = await sandbox.run(
+            ["bash", "-c", "find /work/sub -name '*.txt' -exec cat {} +"],
+            check=True,
+        )
+        assert sorted(exec_res.stdout_text.splitlines()) == ["alpha", "beta"]
+        assert exec_res.stderr == b""
+
+        xargs_res = await sandbox.run(
+            ["bash", "-c", "printf '/work/sub/a.txt\\n/work/sub/b.txt\\n' | xargs cat"],
+            check=True,
+        )
+        assert xargs_res.stdout_text.splitlines() == ["alpha", "beta"]
+        assert xargs_res.stderr == b""
+
+        missing = await sandbox.run(["bash", "-c", "find /nonexistent-path"])
+        assert missing.returncode != 0
+        assert "Failed to restore initial working directory" not in missing.stderr_text
+
+        missing_cmd = await sandbox.run(["xargs", "no-such-command-xyz"], input="hello\n")
+        assert missing_cmd.returncode == 127
+
+        del_flag = await sandbox.run(
+            ["bash", "-c", "find /work/del_flag -type f -delete"], check=True
+        )
+        assert del_flag.stderr == b""
+        assert await sandbox.listdir("/work/del_flag") == []
+
+        del_exec = await sandbox.run(
+            ["bash", "-c", r"find /work/del_exec -type f -exec rm {} \;"], check=True
+        )
+        assert del_exec.stderr == b""
+        assert await sandbox.listdir("/work/del_exec") == []
+
+        del_rm = await sandbox.run(["bash", "-c", "rm -rf /work/del_rm"], check=True)
+        assert del_rm.stderr == b""
+        assert await sandbox.exists("/work/del_rm") is False
+
+
+@pytest.mark.asyncio
 async def test_custom_image_can_use_subset_of_bundled_packages() -> None:
     """Verify that sandboxes can opt into only selected bundled packages."""
     image = SandboxImage.empty().with_packages(WasmerPackage.bundled("coreutils"))

@@ -295,7 +295,7 @@ The bundled standard image is pinned and hash-verified:
 - `wasmer/bash@1.0.25`
 - `wasmer/grep@3.12.0`
 - `wasmer/sed@4.9.0`
-- `wasmer/find@4.10.0`
+- `wasmer/findutils@0.10.1`
 - `wasmer/tar@1.35.0`
 - `wasmer/gzip@1.14.0`
 - `python/python@3.13.5`, CPython 3.13.0rc2 with WASIX dynamic linking

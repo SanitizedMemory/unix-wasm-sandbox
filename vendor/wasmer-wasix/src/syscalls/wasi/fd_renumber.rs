@@ -88,6 +88,7 @@ pub(crate) fn fd_renumber_internal(
                     f.set(Fdflagsext::CLOEXEC, false);
                     f
                 },
+                readdir_snapshot: fd_entry.inner.readdir_snapshot.clone(),
                 ..fd_entry.inner
             },
             inode: fd_entry.inode.clone(),

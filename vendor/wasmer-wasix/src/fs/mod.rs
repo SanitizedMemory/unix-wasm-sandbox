@@ -1584,6 +1584,7 @@ impl WasiFs {
                     flags: Fdflags::empty(),
                     offset: Arc::new(AtomicU64::new(0)),
                     fd_flags: Fdflagsext::empty(),
+                    readdir_snapshot: Arc::new(RwLock::new(None)),
                 },
                 open_flags: 0,
                 inode: self.root_inode.clone(),
@@ -1909,6 +1910,7 @@ impl WasiFs {
                 flags: fs_flags,
                 offset: Arc::new(AtomicU64::new(0)),
                 fd_flags,
+                readdir_snapshot: Arc::new(RwLock::new(None)),
             },
             open_flags,
             inode,
@@ -1955,6 +1957,7 @@ impl WasiFs {
                             f
                         }
                     },
+                    readdir_snapshot: fd.inner.readdir_snapshot.clone(),
                 },
                 open_flags: fd.open_flags,
                 inode: fd.inode,
@@ -2268,6 +2271,7 @@ impl WasiFs {
                     flags: fd_flags,
                     offset: Arc::new(AtomicU64::new(0)),
                     fd_flags: Fdflagsext::empty(),
+                    readdir_snapshot: Arc::new(RwLock::new(None)),
                 },
                 // since we're not calling open on this, we don't need open flags
                 open_flags: 0,

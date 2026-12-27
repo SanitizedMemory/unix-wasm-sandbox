@@ -36,10 +36,10 @@ ASSETS: dict[str, dict[str, str]] = {
         "url": "https://cdn.wasmer.io/webcimages/3fc12256be87f6b8b7810d68d642359a6220f63b39a2ea6ef7a2bb6d79ec1393.webc",
     },
     "find": {
-        "package": "wasmer/find",
-        "version": "4.10.0",
-        "sha256": "89ce490149de27351f18f467f990d3dd8e6ba70be83a819b10361c7b39e4f2fa",
-        "url": "https://cdn.wasmer.io/webcimages/89ce490149de27351f18f467f990d3dd8e6ba70be83a819b10361c7b39e4f2fa.webc",
+        "package": "wasmer/findutils",
+        "version": "0.10.1",
+        "sha256": "4d775bd4d37f26e043a2c54e220c554a67bbe349000930f87c6bc81e4a91c1fb",
+        "url": "https://cdn.wasmer.io/webcimages/4d775bd4d37f26e043a2c54e220c554a67bbe349000930f87c6bc81e4a91c1fb.webc",
     },
     "tar": {
         "package": "wasmer/tar",

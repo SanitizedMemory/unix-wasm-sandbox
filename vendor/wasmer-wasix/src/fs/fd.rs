@@ -8,7 +8,7 @@ use std::{
 #[cfg(feature = "enable-serde")]
 use serde_derive::{Deserialize, Serialize};
 use virtual_fs::{Pipe, PipeRx, PipeTx, VirtualFile};
-use wasmer_wasix_types::wasi::{Fd as WasiFd, Fdflags, Fdflagsext, Filestat, Rights};
+use wasmer_wasix_types::wasi::{Fd as WasiFd, Fdflags, Fdflagsext, Filestat, Filetype, Rights};
 
 use crate::net::socket::InodeSocket;
 use crate::os::epoll::EpollState;
@@ -29,6 +29,8 @@ pub struct Fd {
     pub is_stdio: bool,
 }
 
+pub type DirEntriesSnapshot = Vec<(String, Filetype, u64)>;
+
 // This struct contains the bits of Fd that are safe to mutate, so that
 // FdList::get_mut can safely return mutable references.
 #[derive(Debug, Clone)]
@@ -39,6 +41,10 @@ pub struct FdInner {
     pub flags: Fdflags,         // This is file table related flags, not fd flags
     pub offset: Arc<AtomicU64>, // This also belongs in the file table
     pub fd_flags: Fdflagsext,   // This is the actual FD flags that belongs here
+    /// Cached directory entry listing captured on `fd_readdir(cookie = 0)` so
+    /// unlinking entries during traversal does not shift subsequent cookies.
+    #[cfg_attr(feature = "enable-serde", serde(skip))]
+    pub readdir_snapshot: Arc<RwLock<Option<Arc<DirEntriesSnapshot>>>>,
 }
 
 impl Fd {
