@@ -1711,14 +1711,28 @@ impl WasiFs {
     pub async fn flush(&self, fd: WasiFd) -> Result<(), Errno> {
         match fd {
             __WASI_STDIN_FILENO => (),
-            __WASI_STDOUT_FILENO => {
-                let mut file =
-                    WasiInodes::stdout_mut(&self.fd_map).map_err(fs_error_into_wasi_err)?;
-                file.flush().await.map_err(map_io_err)?
-            }
-            __WASI_STDERR_FILENO => {
-                let mut file =
-                    WasiInodes::stderr_mut(&self.fd_map).map_err(fs_error_into_wasi_err)?;
+            __WASI_STDOUT_FILENO | __WASI_STDERR_FILENO => {
+                let is_stream = {
+                    let fd_entry = self.get_fd(fd)?;
+                    let guard = fd_entry.inode.read();
+                    matches!(
+                        guard.deref(),
+                        Kind::PipeTx { .. }
+                            | Kind::PipeRx { .. }
+                            | Kind::DuplexPipe { .. }
+                            | Kind::Buffer { .. }
+                            | Kind::Socket { .. }
+                    )
+                };
+                if is_stream {
+                    return Ok(());
+                }
+                let mut file = if fd == __WASI_STDOUT_FILENO {
+                    WasiInodes::stdout_mut(&self.fd_map)
+                } else {
+                    WasiInodes::stderr_mut(&self.fd_map)
+                }
+                .map_err(fs_error_into_wasi_err)?;
                 file.flush().await.map_err(map_io_err)?
             }
             _ => {
@@ -1735,7 +1749,10 @@ impl WasiFs {
                         } => file.clone(),
                         // TODO: verify this behavior
                         Kind::Dir { .. } => return Err(Errno::Isdir),
-                        Kind::Buffer { .. } => return Ok(()),
+                        Kind::Buffer { .. }
+                        | Kind::PipeTx { .. }
+                        | Kind::PipeRx { .. }
+                        | Kind::DuplexPipe { .. } => return Ok(()),
                         _ => return Err(Errno::Io),
                     }
                 };

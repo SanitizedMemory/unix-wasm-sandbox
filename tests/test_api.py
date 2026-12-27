@@ -1255,3 +1255,25 @@ async def test_repeated_pipelines_keep_thread_count_bounded() -> None:
         after = _os_thread_count()
         if before is not None and after is not None:
             assert after - before <= 24, f"thread leak detected: before={before}, after={after}"
+
+
+@pytest.mark.asyncio
+async def test_grep_piped_to_head_closes_stdout_cleanly() -> None:
+    """Verify piped stdout closes cleanly without spurious EINVAL write errors from grep."""
+    body = "".join(f"match_line_{index}\n" for index in range(5000))
+    async with Sandbox(
+        SandboxConfig(files={"/work/data.txt": File.text(body)})
+    ) as sandbox:
+        result = await sandbox.run(
+            ["bash", "-c", "grep match_line /work/data.txt | head -n 5"],
+            check=True,
+        )
+        assert result.stdout_text.splitlines() == [f"match_line_{i}" for i in range(5)]
+        assert result.stderr == b""
+
+        counted = await sandbox.run(
+            ["bash", "-c", "grep -n 'match_line_1\\|match_line_2' /work/data.txt | head -n 3"],
+            check=True,
+        )
+        assert len(counted.stdout_text.splitlines()) == 3
+        assert counted.stderr == b""
