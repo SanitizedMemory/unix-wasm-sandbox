@@ -40,6 +40,7 @@ STANDARD_PACKAGE_NAMES = (
     "find",
     "tar",
     "gzip",
+    "ripgrep",
     "python",
 )
 

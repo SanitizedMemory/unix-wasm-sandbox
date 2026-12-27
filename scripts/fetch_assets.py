@@ -11,9 +11,9 @@ from pathlib import Path
 ASSETS: dict[str, dict[str, str]] = {
     "coreutils": {
         "package": "wasmer/coreutils",
-        "version": "1.0.19",
-        "sha256": "36ea48f185ca15fe8454b1defb6a11754659dbed6330549662b62874d509f95f",
-        "url": "https://cdn.wasmer.io/webcimages/36ea48f185ca15fe8454b1defb6a11754659dbed6330549662b62874d509f95f.webc",
+        "version": "1.0.27",
+        "sha256": "35028c4e6b9fa8cccdffdcab2007d1df3af31b3f2b22fb890d022d7ae723bbd3",
+        "url": "https://cdn.wasmer.io/webcimages/35028c4e6b9fa8cccdffdcab2007d1df3af31b3f2b22fb890d022d7ae723bbd3.webc",
     },
     "bash": {
         "package": "wasmer/bash",
@@ -52,6 +52,12 @@ ASSETS: dict[str, dict[str, str]] = {
         "version": "1.14.0",
         "sha256": "ebf0160b02f9ef7f586f6c06fc6d36824c9da6467d3e2fa29dbc84df7bbaf5d5",
         "url": "https://cdn.wasmer.io/webcimages/ebf0160b02f9ef7f586f6c06fc6d36824c9da6467d3e2fa29dbc84df7bbaf5d5.webc",
+    },
+    "ripgrep": {
+        "package": "wasmer/ripgrep",
+        "version": "15.2.1",
+        "sha256": "18fcf24a6af0dceaa72601d3c286d179b1338575a9c56bb6a48caa8d6487aea0",
+        "url": "https://cdn.wasmer.io/webcimages/18fcf24a6af0dceaa72601d3c286d179b1338575a9c56bb6a48caa8d6487aea0.webc",
     },
     "python": {
         "package": "python/python",

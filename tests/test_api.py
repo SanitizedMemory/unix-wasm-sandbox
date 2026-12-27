@@ -80,6 +80,49 @@ async def test_coreutils_process_reads_sandbox_files() -> None:
 
 
 @pytest.mark.asyncio
+async def test_upgraded_coreutils_sort_tail_and_ripgrep_work() -> None:
+    """Verify upgraded coreutils (sort, tail) and bundled ripgrep (rg) run cleanly."""
+    async with Sandbox(
+        SandboxConfig(
+            files={
+                "/work/sub/lines.txt": File.text("c\na\nb\n1\n2\n3\n"),
+                "/work/sub/app.py": File.text("def alpha():\n    return 'beta'\n"),
+            }
+        )
+    ) as sandbox:
+        sorted_res = await sandbox.run(["bash", "-c", "cd /work/sub && sort lines.txt"], check=True)
+        assert sorted_res.stdout_text == "1\n2\n3\na\nb\nc\n"
+        assert sorted_res.stderr == b""
+
+        tail_res = await sandbox.run(
+            ["bash", "-c", "cd /work/sub && tail -n 2 lines.txt"], check=True
+        )
+        assert tail_res.stdout_text == "2\n3\n"
+        assert tail_res.stderr == b""
+
+        pipe_res = await sandbox.run(
+            ["bash", "-c", "printf 'b\\na\\nb\\n' | sort | uniq"], check=True
+        )
+        assert pipe_res.stdout_text == "a\nb\n"
+        assert pipe_res.stderr == b""
+
+        rg_rel = await sandbox.run(["bash", "-c", "cd /work/sub && rg -n 'beta' ."], check=True)
+        assert rg_rel.stdout_text == "./app.py:2:    return 'beta'\n"
+        assert rg_rel.stderr == b""
+
+        rg_direct = await sandbox.run(["rg", "-n", "alpha", "/work/sub"], check=True)
+        assert rg_direct.stdout_text == "/work/sub/app.py:1:def alpha():\n"
+        assert rg_direct.stderr == b""
+
+        rg_stdin = await sandbox.run(
+            ["bash", "-c", "printf 'other\\nneedle in stdin\\n' | rg needle -"],
+            check=True,
+        )
+        assert rg_stdin.stdout_text == "needle in stdin\n"
+        assert rg_stdin.stderr == b""
+
+
+@pytest.mark.asyncio
 async def test_python_process_runs_in_standard_image() -> None:
     """Verify that the standard image includes a usable Python interpreter."""
     sandbox = Sandbox()

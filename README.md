@@ -291,13 +291,14 @@ missing executable instead of resolving to `cat`.
 
 The bundled standard image is pinned and hash-verified:
 
-- `wasmer/coreutils@1.0.19`
+- `wasmer/coreutils@1.0.27`
 - `wasmer/bash@1.0.25`
 - `wasmer/grep@3.12.0`
 - `wasmer/sed@4.9.0`
 - `wasmer/findutils@0.10.1`
 - `wasmer/tar@1.35.0`
 - `wasmer/gzip@1.14.0`
+- `wasmer/ripgrep@15.2.1` (pass `-` explicitly when searching piped stdin, e.g. `... | rg pattern -`)
 - `python/python@3.13.5`, CPython 3.13.0rc2 with WASIX dynamic linking
 
 Regenerate the compressed assets with:
